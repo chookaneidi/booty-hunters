@@ -150,7 +150,7 @@
       </div>
 
       <p id="authError" class="text-xs text-rose-400 hidden"></p>
-      <p class="text-[10px] text-amber-300/60 font-mono pt-1 tracking-wider">Version 3.8</p>
+      <p class="text-[10px] text-amber-300/60 font-mono pt-1 tracking-wider">Version 3.9</p>
     </div>
   </div>
 
@@ -158,7 +158,7 @@
   <div id="appScreen" class="w-full max-w-md hidden flex flex-col min-h-screen bg-cove-purple-body shadow-2xl border-x-2 border-amber-500/30 relative">
     
     <!-- IN-APP TOAST NOTIFICATION BANNER -->
-    <div id="inAppToast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-sm bg-amber-500 text-amber-950 border-2 border-amber-200 rounded-2xl p-3 shadow-2xl flex items-center justify-between gap-3 transition-all duration-300 opacity-0 pointer-events-none">
+    <div id="inAppToast" onclick="handleToastClick()" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-sm bg-amber-500 text-amber-950 border-2 border-amber-200 rounded-2xl p-3 shadow-2xl flex items-center justify-between gap-3 transition-all duration-300 opacity-0 pointer-events-none">
       <div class="flex items-center gap-2.5">
         <span class="text-xl">🔔</span>
         <div>
@@ -166,7 +166,7 @@
           <p id="toastBody" class="text-[11px] font-semibold leading-tight">New booty spotted!</p>
         </div>
       </div>
-      <button onclick="hideToast()" class="text-amber-950/70 hover:text-amber-950 font-bold text-xs px-1.5">✕</button>
+      <button onclick="event.stopPropagation(); hideToast()" class="text-amber-950/70 hover:text-amber-950 font-bold text-xs px-1.5">✕</button>
     </div>
 
     <!-- Top Header Navigation -->
@@ -195,7 +195,7 @@
             CURRENT BOOTY TARGET
           </div>
           <h2 id="todayPromptText" class="font-serif text-xl font-bold text-[#4a240c] my-2 leading-snug tracking-normal">
-            "Something round and soft"
+            "Unrolling today's scroll..."
           </h2>
           <div class="inline-block badge-dark-orange text-[10px] font-black tracking-wide px-3 py-0.5 rounded-full shadow-md mt-0.5">
             8:00 AM START
@@ -338,6 +338,25 @@
             <span id="profileDoubloonCount" class="font-pirate font-black text-xl text-amber-300 bg-cove-inner border border-amber-400/50 px-3 py-1 rounded-xl shrink-0">3</span>
           </div>
 
+          <!-- Prompt Deck Tracker Box -->
+          <div id="promptTrackerBox" class="bg-cove-dark border border-amber-500/40 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-xl">📜</span>
+                <p class="text-xs font-extrabold text-amber-300">Prompt Deck Tracker</p>
+              </div>
+              <span id="promptTrackerBadge" class="text-[11px] font-black text-cyan-200 bg-cove-inner border border-cyan-400/40 px-2.5 py-0.5 rounded-full">
+                50 / 50 left
+              </span>
+            </div>
+            <div class="w-full h-2 bg-slate-950/70 rounded-full overflow-hidden border border-amber-500/20">
+              <div id="promptTrackerBar" class="h-full bg-gradient-to-r from-amber-400 to-cyan-400 transition-all duration-500" style="width: 0%"></div>
+            </div>
+            <p id="promptTrackerSubtext" class="text-[10px] text-slate-300 leading-tight">
+              0 completed • 50 of 50 unused prompts remaining
+            </p>
+          </div>
+
           <div>
             <label class="block text-xs font-semibold text-amber-300 mb-1">Hunter Moniker / Alias</label>
             <input type="text" id="profileAliasInput" class="w-full bg-cove-purple-body border border-amber-500/60 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-amber-400 font-bold" placeholder="e.g. LootTracker_Jess" />
@@ -372,7 +391,7 @@
             <button onclick="handleLogout()" class="w-full bg-rose-950/80 hover:bg-rose-900 border border-rose-500/50 text-rose-200 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
               <i data-lucide="log-out" class="w-4 h-4"></i> Log Out of Account
             </button>
-            <p class="text-[10px] text-amber-300/60 font-mono pt-2 tracking-wider">Booty Hunters • Version 3.8</p>
+            <p class="text-[10px] text-amber-300/60 font-mono pt-2 tracking-wider">Booty Hunters • Version 3.9</p>
           </div>
         </div>
       </div>
@@ -399,6 +418,7 @@
 
       <button onclick="switchTab('profile')" id="tabBtnProfile" class="relative w-10 h-10 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 hover:border-amber-400 flex items-center justify-center transition text-lg" title="Profile & Settings">
         🧭
+        <span id="profilePromptAlertDot" class="hidden absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-amber-400 border-2 border-purple-900 animate-pulse" title="Running low on unused prompts"></span>
       </button>
     </nav>
   </div>
@@ -483,9 +503,12 @@
     let userProfile = { moniker: "Pirate Hunter", avatar: "cannonballs" };
     let allUsers = {};
     let allHunts = {};
+    let huntsLoaded = false;
     let todayKey = "";
     let activeHistoricDateKey = null;
     let isLateFormOpen = false;
+    let pendingDeepLinkDate = null;
+    let toastTargetDateKey = null;
     let alertsEnabled = localStorage.getItem("bh_alerts_enabled") === "true";
     let dailyAlarmSynced = false;
     let lastNotifiedSignature = "";
@@ -494,6 +517,51 @@
     let testCountdownInterval = null;
     let testTargetTimestamp = 0;
     const deliveredNotifTags = new Set();
+
+    // --- DEEP-LINK CAPTURE (FROM PUSH NOTIFICATION TAP) ---
+    function captureInitialDeepLink() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const dateParam = params.get("date");
+        if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+          pendingDeepLinkDate = dateParam;
+          window.history.replaceState({}, "", window.location.pathname);
+        }
+      } catch (e) {}
+    }
+
+    function navigateToHuntDate(dateKey) {
+      if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
+      todayKey = getHuntDateKey();
+      closeLightboxModal();
+
+      if (dateKey === todayKey) {
+        closeHistoricModal();
+        switchTab("target");
+      } else if (dateKey < todayKey) {
+        switchTab("maps");
+        openHistoricModal(dateKey);
+      } else {
+        closeHistoricModal();
+        switchTab("target");
+        showInAppToast(
+          "⏳ Unlocks at 8:00 AM!",
+          `Your crewmate is ahead in time—${dateKey} unlocks at 8:00 AM your time!`
+        );
+      }
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", event => {
+        if (event.data && event.data.type === "OPEN_HUNT_DATE" && event.data.dateKey) {
+          if (currentUser && huntsLoaded) {
+            navigateToHuntDate(event.data.dateKey);
+          } else {
+            pendingDeepLinkDate = event.data.dateKey;
+          }
+        }
+      });
+    }
 
     // --- LATE ENTRY & DOUBLOON HELPERS ---
     function isOnTimePhoto(e) {
@@ -536,6 +604,122 @@
         });
       });
       return Math.max(0, STARTING_BRIBERY_DOUBLOONS - spent + received);
+    }
+
+    // --- NON-REPEATING PROMPT POOL & TRACKER ---
+    function hashDateKey(dateKey) {
+      let hash = 0;
+      for (let i = 0; i < dateKey.length; i++) {
+        hash = (hash * 31 + dateKey.charCodeAt(i)) % 100000;
+      }
+      return hash;
+    }
+
+    function getPromptForDate(dateKey) {
+      if (HARDCODED_PROMPTS[dateKey]) {
+        return HARDCODED_PROMPTS[dateKey];
+      }
+      return PROMPTS[hashDateKey(dateKey) % PROMPTS.length];
+    }
+
+    // Returns the set of prompts where at least one player submitted a non-defeated, non-rejected photo
+    function getCompletedPromptsSet(huntsData, excludeDateKey = null, maxDateKey = null) {
+      const used = new Set();
+      Object.keys(huntsData || {}).forEach(dKey => {
+        if (excludeDateKey && dKey === excludeDateKey) return;
+        if (maxDateKey && dKey > maxDateKey) return;
+        const day = huntsData[dKey] || {};
+        const entries = getPlayerEntriesForDay(day);
+        const hasSubmittedPhoto = Object.values(entries).some(e => !e.defeated && !isRejectedLate(e));
+        if (hasSubmittedPhoto) {
+          const resolvedPrompt = HARDCODED_PROMPTS[dKey] || day._prompt || getPromptForDate(dKey);
+          if (resolvedPrompt) used.add(resolvedPrompt);
+        }
+      });
+      return used;
+    }
+
+    function getPreviousDateKey(dateKey) {
+      const parts = dateKey.split("-").map(Number);
+      if (parts.length !== 3) return null;
+      const d = new Date(parts[0], parts[1] - 1, parts[2]);
+      d.setDate(d.getDate() - 1);
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function pickUnusedPromptForDate(dateKey, huntsData) {
+      if (HARDCODED_PROMPTS[dateKey]) {
+        return HARDCODED_PROMPTS[dateKey];
+      }
+      const usedSet = getCompletedPromptsSet(huntsData, dateKey, null);
+      const remaining = PROMPTS.filter(p => !usedSet.has(p));
+      const pool = remaining.length > 0 ? remaining : PROMPTS;
+
+      let idx = hashDateKey(dateKey) % pool.length;
+      let chosen = pool[idx];
+
+      // Avoid repeating yesterday's prompt back-to-back even if yesterday had no submissions
+      const prevKey = getPreviousDateKey(dateKey);
+      const prevPrompt = prevKey && huntsData && huntsData[prevKey] && huntsData[prevKey]._prompt;
+      if (pool.length > 1 && prevPrompt && chosen === prevPrompt) {
+        chosen = pool[(idx + 1) % pool.length];
+      }
+      return chosen;
+    }
+
+    function getPromptTrackerStats(huntsData) {
+      const usedSet = getCompletedPromptsSet(huntsData, null, todayKey || getHuntDateKey());
+      const completed = PROMPTS.filter(p => usedSet.has(p)).length;
+      const total = PROMPTS.length;
+      const remaining = Math.max(0, total - completed);
+      return { total, completed, remaining };
+    }
+
+    function renderPromptTracker() {
+      const stats = getPromptTrackerStats(allHunts);
+      const badgeEl = document.getElementById("promptTrackerBadge");
+      const barEl = document.getElementById("promptTrackerBar");
+      const subEl = document.getElementById("promptTrackerSubtext");
+      const boxEl = document.getElementById("promptTrackerBox");
+      const navDot = document.getElementById("profilePromptAlertDot");
+
+      const pctUsed = stats.total > 0 ? Math.min(100, Math.round((stats.completed / stats.total) * 100)) : 0;
+
+      if (badgeEl) {
+        badgeEl.textContent = `${stats.remaining} / ${stats.total} left`;
+      }
+      if (barEl) {
+        barEl.style.width = `${pctUsed}%`;
+      }
+
+      if (stats.remaining === 0) {
+        if (boxEl) boxEl.className = "bg-rose-950/70 border border-rose-500/60 rounded-xl p-3 space-y-2";
+        if (badgeEl) badgeEl.className = "text-[11px] font-black text-rose-100 bg-rose-900 border border-rose-400 px-2.5 py-0.5 rounded-full";
+        if (subEl) {
+          subEl.textContent = `🚨 0 of ${stats.total} remaining — all prompts completed! Time to add new ones so they don't repeat.`;
+          subEl.className = "text-[10px] text-rose-200 font-bold leading-tight";
+        }
+        if (navDot) navDot.classList.remove("hidden");
+      } else if (stats.remaining <= 5) {
+        if (boxEl) boxEl.className = "bg-amber-950/60 border border-amber-400/70 rounded-xl p-3 space-y-2";
+        if (badgeEl) badgeEl.className = "text-[11px] font-black text-amber-950 bg-amber-400 border border-amber-200 px-2.5 py-0.5 rounded-full";
+        if (subEl) {
+          subEl.textContent = `⚠️ Running low! ${stats.completed} completed • only ${stats.remaining} of ${stats.total} prompts remaining — add more soon!`;
+          subEl.className = "text-[10px] text-amber-200 font-bold leading-tight";
+        }
+        if (navDot) navDot.classList.remove("hidden");
+      } else {
+        if (boxEl) boxEl.className = "bg-cove-dark border border-amber-500/40 rounded-xl p-3 space-y-2";
+        if (badgeEl) badgeEl.className = "text-[11px] font-black text-cyan-200 bg-cove-inner border border-cyan-400/40 px-2.5 py-0.5 rounded-full";
+        if (subEl) {
+          subEl.textContent = `${stats.completed} completed • ${stats.remaining} of ${stats.total} unused prompts remaining`;
+          subEl.className = "text-[10px] text-slate-300 leading-tight";
+        }
+        if (navDot) navDot.classList.add("hidden");
+      }
     }
 
     function urlBase64ToUint8Array(base64String) {
@@ -607,7 +791,7 @@
       } catch (e) {}
     }
 
-    async function sendRemotePush(subscription, title, body, tag, delaySeconds = 0) {
+    async function sendRemotePush(subscription, title, body, tag, delaySeconds = 0, dateKey = null) {
       if (!PUSH_WORKER_URL || !subscription || !subscription.endpoint) return false;
       try {
         const res = await fetch(`${PUSH_WORKER_URL.replace(/\/$/, "")}/send-push`, {
@@ -618,7 +802,8 @@
             title,
             body,
             tag,
-            delaySeconds
+            delaySeconds,
+            dateKey
           })
         });
         return res.ok;
@@ -627,7 +812,7 @@
       }
     }
 
-    async function notifyPartnerViaCloudflare(title, body, tag) {
+    async function notifyPartnerViaCloudflare(title, body, tag, dateKey = null) {
       if (!currentUser || !PUSH_WORKER_URL) return;
       const partnerUid = getOtherKnownUid();
       if (!partnerUid) return;
@@ -635,7 +820,7 @@
         const snap = await db.ref(`users/${partnerUid}/pushSubscription`).once("value");
         const partnerSub = snap.val();
         if (partnerSub && partnerSub.endpoint) {
-          await sendRemotePush(partnerSub, title, body, tag, 0);
+          await sendRemotePush(partnerSub, title, body, tag, 0, dateKey);
         }
       } catch (e) {}
     }
@@ -645,7 +830,7 @@
         const manifest = {
           name: "Booty Hunters",
           short_name: "BootyHunters",
-          start_url: window.location.href,
+          start_url: window.location.origin + window.location.pathname,
           display: "standalone",
           background_color: "#291546",
           theme_color: "#08434d",
@@ -715,17 +900,6 @@
       return `${yyyy}-${mm}-${dd}`;
     }
 
-    function getPromptForDate(dateKey) {
-      if (HARDCODED_PROMPTS[dateKey]) {
-        return HARDCODED_PROMPTS[dateKey];
-      }
-      let hash = 0;
-      for (let i = 0; i < dateKey.length; i++) {
-        hash = (hash * 31 + dateKey.charCodeAt(i)) % 100000;
-      }
-      return PROMPTS[hash % PROMPTS.length];
-    }
-
     function getElapsedSecondsSince8AM() {
       const now = new Date();
       const start8AM = new Date(now);
@@ -781,11 +955,17 @@
       } catch (e) {}
     }
 
-    function showInAppToast(title, body, triggerOS = false, tag = null) {
+    function showInAppToast(title, body, triggerOS = false, tag = null, targetDateKey = null) {
       const toast = document.getElementById("inAppToast");
       document.getElementById("toastTitle").textContent = title;
       document.getElementById("toastBody").textContent = body;
+      toastTargetDateKey = targetDateKey;
       toast.classList.remove("opacity-0", "pointer-events-none");
+      if (targetDateKey) {
+        toast.classList.add("cursor-pointer");
+      } else {
+        toast.classList.remove("cursor-pointer");
+      }
       playPirateBell();
 
       if (toastTimeout) clearTimeout(toastTimeout);
@@ -796,8 +976,17 @@
       }
     }
 
+    function handleToastClick() {
+      if (toastTargetDateKey) {
+        const targetDate = toastTargetDateKey;
+        hideToast();
+        navigateToHuntDate(targetDate);
+      }
+    }
+
     function hideToast() {
       const toast = document.getElementById("inAppToast");
+      toastTargetDateKey = null;
       toast.classList.add("opacity-0", "pointer-events-none");
     }
 
@@ -995,13 +1184,16 @@
     }
 
     setInterval(() => {
-      if (!currentUser) return;
+      if (!currentUser || !huntsLoaded) return;
       const newKey = getHuntDateKey();
       if (newKey !== todayKey) {
         todayKey = newKey;
-        const promptForToday = HARDCODED_PROMPTS[todayKey] || (allHunts[todayKey] && allHunts[todayKey]._prompt) || getPromptForDate(todayKey);
+        const existingPrompt = HARDCODED_PROMPTS[todayKey] || (allHunts[todayKey] && allHunts[todayKey]._prompt);
+        const promptForToday = existingPrompt || pickUnusedPromptForDate(todayKey, allHunts);
         document.getElementById("todayPromptText").textContent = `"${promptForToday}"`;
-        db.ref(`booty_hunters/${todayKey}/_prompt`).transaction(curr => curr || promptForToday);
+        if (!existingPrompt) {
+          db.ref(`booty_hunters/${todayKey}/_prompt`).transaction(curr => curr || promptForToday);
+        }
         renderAllViews();
       }
       const now = new Date();
@@ -1012,7 +1204,8 @@
           "📜 Ahoy! New Booty Target!",
           "Today's 8:00 AM target has dropped—tap to unroll the scroll & start the hunt! 🏴‍☠️",
           !dailyAlarmSynced,
-          `8am-${todayKey}`
+          `8am-${todayKey}`,
+          todayKey
         );
       }
     }, 30000);
@@ -1070,6 +1263,7 @@
         initAppListeners();
       } else {
         currentUser = null;
+        huntsLoaded = false;
         document.getElementById("authScreen").classList.remove("hidden");
         document.getElementById("appScreen").classList.add("hidden");
       }
@@ -1183,16 +1377,10 @@
 
     function initAppListeners() {
       todayKey = getHuntDateKey();
-      const defaultTodayPrompt = getPromptForDate(todayKey);
-      document.getElementById("todayPromptText").textContent = `"${defaultTodayPrompt}"`;
 
       Object.keys(HARDCODED_PROMPTS).forEach(fixedDateKey => {
         db.ref(`booty_hunters/${fixedDateKey}/_prompt`).set(HARDCODED_PROMPTS[fixedDateKey]);
       });
-
-      if (!HARDCODED_PROMPTS[todayKey]) {
-        db.ref(`booty_hunters/${todayKey}/_prompt`).transaction(curr => curr || defaultTodayPrompt);
-      }
 
       db.ref("users/" + currentUser.uid).on("value", snap => {
         const myData = snap.val();
@@ -1223,10 +1411,15 @@
 
       db.ref("booty_hunters").on("value", snap => {
         const newHunts = snap.val() || {};
-        const resolvedTodayPrompt = HARDCODED_PROMPTS[todayKey] || (newHunts[todayKey] && newHunts[todayKey]._prompt);
-        if (resolvedTodayPrompt) {
-          document.getElementById("todayPromptText").textContent = `"${resolvedTodayPrompt}"`;
+        todayKey = getHuntDateKey();
+
+        // Pick & lock today's non-repeating prompt only after history loads
+        let resolvedTodayPrompt = HARDCODED_PROMPTS[todayKey] || (newHunts[todayKey] && newHunts[todayKey]._prompt);
+        if (!resolvedTodayPrompt) {
+          resolvedTodayPrompt = pickUnusedPromptForDate(todayKey, newHunts);
+          db.ref(`booty_hunters/${todayKey}/_prompt`).transaction(curr => curr || resolvedTodayPrompt);
         }
+        document.getElementById("todayPromptText").textContent = `"${resolvedTodayPrompt}"`;
 
         const discoveredUids = new Set(Object.keys(allUsers));
         Object.keys(newHunts).forEach(dKey => {
@@ -1256,7 +1449,14 @@
 
         checkPartnerActivityAndNotify(newHunts);
         allHunts = newHunts;
+        huntsLoaded = true;
         renderAllViews();
+
+        if (pendingDeepLinkDate) {
+          const targetDate = pendingDeepLinkDate;
+          pendingDeepLinkDate = null;
+          navigateToHuntDate(targetDate);
+        }
       });
     }
 
@@ -1274,6 +1474,7 @@
       if (!currentUser || !newHunts) return;
       let sigParts = [];
       let alertMsg = null;
+      let alertDateKey = null;
       const hadPreviousState = Object.keys(allHunts || {}).length > 0;
 
       Object.keys(newHunts).filter(dKey => dKey <= todayKey).sort().forEach(dKey => {
@@ -1285,13 +1486,14 @@
           const oldEntry = oldDayData[uid] || {};
           const partnerName = (allUsers[uid] && allUsers[uid].moniker) || entry.moniker || "Your Rival";
 
-          // 1. Partner uploaded photo or admitted defeat on today's hunt
-          if (dKey === todayKey && uid !== currentUser.uid) {
+          // 1. Partner uploaded photo or admitted defeat on any unlocked day (covers cross-timezone uploads!)
+          if (!entry.isLate && uid !== currentUser.uid) {
             sigParts.push(`u:${dKey}:${uid}:${entry.timestamp || ""}:${entry.defeated || ""}`);
             if (hadPreviousState && !oldDayData[uid] && !alertMsg) {
               alertMsg = entry.defeated
-                ? `🏳️ ${partnerName} admitted defeat today!`
-                : `📸 ${partnerName} uploaded booty for today's hunt!`;
+                ? `🏳️ ${partnerName} admitted defeat (${dKey})!`
+                : `📸 ${partnerName} uploaded booty (${dKey})!`;
+              alertDateKey = dKey;
             }
           }
 
@@ -1301,12 +1503,15 @@
             if (hadPreviousState && !alertMsg) {
               if (uid !== currentUser.uid && entry.lateStatus === "pending" && (!oldEntry.isLate || oldEntry.lateStatus !== "pending")) {
                 alertMsg = `🪙 ${partnerName} slid a coin across the table with a late plea for ${dKey}: "${entry.latePlea || ""}"`;
+                alertDateKey = dKey;
               } else if (uid === currentUser.uid && oldEntry.lateStatus === "pending" && entry.lateStatus === "accepted") {
                 const judgeName = (entry.judgedBy && allUsers[entry.judgedBy] && allUsers[entry.judgedBy].moniker) || "Your Rival";
                 alertMsg = `⚖️ ${judgeName} took pity on your ${dKey} plea and accepted your late booty!`;
+                alertDateKey = dKey;
               } else if (uid === currentUser.uid && oldEntry.lateStatus === "pending" && entry.lateStatus === "rejected") {
                 const judgeName = (entry.judgedBy && allUsers[entry.judgedBy] && allUsers[entry.judgedBy].moniker) || "Your Rival";
                 alertMsg = `🦈 ${judgeName} rejected your ${dKey} plea and fed your booty to the sharks!`;
+                alertDateKey = dKey;
               }
             }
           }
@@ -1321,6 +1526,7 @@
                 const raterName = (allUsers[raterUid] && allUsers[raterUid].moniker) || "Your Rival";
                 const dayLabel = dKey === todayKey ? "your booty" : `your ${dKey} booty`;
                 alertMsg = `⭐ ${raterName} rated ${dayLabel} ${stars} ${stars === 1 ? "star" : "stars"}!`;
+                alertDateKey = dKey;
               }
             });
           }
@@ -1340,6 +1546,7 @@
                 alertMsg = dKey === todayKey
                   ? `💬 ${cAuthor.name}: "${c.text}"`
                   : `🗺️ ${cAuthor.name} commented on ${dKey}: "${c.text}"`;
+                alertDateKey = dKey;
               }
 
               if (hadPreviousState && oldC && c.reactions && !alertMsg) {
@@ -1351,6 +1558,7 @@
                     if (reactorUid !== currentUser.uid && !prevMap[reactorUid] && !alertMsg) {
                       const reactorName = (allUsers[reactorUid] && allUsers[reactorUid].moniker) || "Your Rival";
                       alertMsg = `${rObj.emoji} ${reactorName} reacted to "${c.text}"`;
+                      alertDateKey = dKey;
                     }
                   });
                 });
@@ -1362,7 +1570,7 @@
 
       const currentSig = sigParts.sort().join("|");
       if (lastNotifiedSignature && currentSig !== lastNotifiedSignature && alertMsg) {
-        showInAppToast("Ahoy!", alertMsg, !PUSH_WORKER_URL, `hunt-${Date.now()}`);
+        showInAppToast("Ahoy!", alertMsg, !PUSH_WORKER_URL, `hunt-${alertDateKey || todayKey}-${Date.now()}`, alertDateKey);
       }
       lastNotifiedSignature = currentSig;
     }
@@ -1378,6 +1586,7 @@
       if (tabName === "profile") {
         updateNotifButtonUI();
         renderDoubloonDisplays();
+        renderPromptTracker();
       }
       if (window.lucide) lucide.createIcons();
     }
@@ -1483,8 +1692,9 @@
 
         notifyPartnerViaCloudflare(
           "🏴‍☠️ Booty Hunters",
-          `📸 ${userProfile.moniker} uploaded booty for today's hunt!`,
-          `upload-${todayKey}-${currentUser.uid}`
+          `📸 ${userProfile.moniker} uploaded booty (${todayKey})!`,
+          `upload-${todayKey}-${currentUser.uid}`,
+          todayKey
         );
 
         document.getElementById("photoTitle").value = "";
@@ -1511,8 +1721,9 @@
       }).then(() => {
         notifyPartnerViaCloudflare(
           "🏴‍☠️ Booty Hunters",
-          `🏳️ ${userProfile.moniker} admitted defeat today!`,
-          `defeat-${todayKey}-${currentUser.uid}`
+          `🏳️ ${userProfile.moniker} admitted defeat (${todayKey})!`,
+          `defeat-${todayKey}-${currentUser.uid}`,
+          todayKey
         );
         showInAppToast("White Flag Raised 🏳️", "Defeat recorded for today.");
         switchTab("target");
@@ -1602,7 +1813,6 @@
           bribeRecipientUid: partnerUid || null
         };
 
-        // Preserve any prior comments if replacing a defeated entry
         if (existingEntry && existingEntry.comments) {
           payload.comments = existingEntry.comments;
         }
@@ -1612,7 +1822,8 @@
         notifyPartnerViaCloudflare(
           "🏴‍☠️ Booty Hunters",
           `🪙 ${userProfile.moniker} slid a coin across the table with a late plea for ${dateKey}: "${plea}"`,
-          `late-plea-${dateKey}-${currentUser.uid}`
+          `late-plea-${dateKey}-${currentUser.uid}`,
+          dateKey
         );
 
         isLateFormOpen = false;
@@ -1636,14 +1847,16 @@
           notifyPartnerViaCloudflare(
             "🏴‍☠️ Booty Hunters",
             `⚖️ ${userProfile.moniker} took pity on your ${dateKey} plea and accepted your late booty!`,
-            `late-accept-${dateKey}-${targetUid}`
+            `late-accept-${dateKey}-${targetUid}`,
+            dateKey
           );
           showInAppToast("Pardon Granted 🪙", "You pocketed the Bribery Doubloon and accepted their late entry!");
         } else {
           notifyPartnerViaCloudflare(
             "🏴‍☠️ Booty Hunters",
             `🦈 ${userProfile.moniker} rejected your ${dateKey} plea and fed your booty to the sharks!`,
-            `late-reject-${dateKey}-${targetUid}`
+            `late-reject-${dateKey}-${targetUid}`,
+            dateKey
           );
           showInAppToast("Fed to the Sharks 🦈", "Plea rejected—and you still keep their Bribery Doubloon!");
         }
@@ -1658,7 +1871,8 @@
         notifyPartnerViaCloudflare(
           "🏴‍☠️ Booty Hunters",
           `⭐ ${userProfile.moniker} rated ${dayLabel} ${stars} ${stars === 1 ? "star" : "stars"}!`,
-          `rate-${dateKey}-${targetUid}-${stars}`
+          `rate-${dateKey}-${targetUid}-${stars}`,
+          dateKey
         );
       });
     }
@@ -1687,7 +1901,7 @@
         const msg = dateKey === todayKey
           ? `💬 ${userProfile.moniker}: "${text}"`
           : `🗺️ ${userProfile.moniker} commented on ${dateKey}: "${text}"`;
-        notifyPartnerViaCloudflare("🏴‍☠️ Booty Hunters", msg, `comment-${dateKey}-${newRef.key}`);
+        notifyPartnerViaCloudflare("🏴‍☠️ Booty Hunters", msg, `comment-${dateKey}-${newRef.key}`, dateKey);
         refreshActiveHistoricIfOpen(dateKey);
       });
     }
@@ -1749,7 +1963,8 @@
           notifyPartnerViaCloudflare(
             "🏴‍☠️ Booty Hunters",
             `${emojiChar} ${userProfile.moniker} reacted to "${commentText}"`,
-            `react-${commentId}-${emojiKey}-${Date.now()}`
+            `react-${dateKey}-${commentId}-${emojiKey}-${Date.now()}`,
+            dateKey
           );
         }
         refreshActiveHistoricIfOpen(dateKey);
@@ -1838,7 +2053,6 @@
       const uids = Object.keys(dayEntries || {});
       const validUids = uids.filter(uid => isValidPhotoForScoring(dayEntries[uid]));
 
-      // No valid photos (either empty, defeated, pending late, or rejected late)
       if (validUids.length === 0) {
         if (uids.length === 2 && dayEntries[uids[0]].defeated && dayEntries[uids[1]].defeated) {
           return { status: "forfeited", reason: "Both raised white flags!" };
@@ -1848,19 +2062,16 @@
           : { status: "waiting" };
       }
 
-      // Exactly 1 valid photo (either on-time or accepted late)
       if (validUids.length === 1) {
         const soloUid = validUids[0];
         const soloEntry = dayEntries[soloUid];
         const otherUid = uids.find(u => u !== soloUid);
         const otherEntry = otherUid ? dayEntries[otherUid] : null;
 
-        // If the only valid entry is a late entry (both missed on time), it does NOT count as a Victory Win
         if (isAcceptedLate(soloEntry)) {
           return { status: "late_only", reason: "Late entry accepted — stars count, no victory win!" };
         }
 
-        // On-time photo vs opponent defeated / rejected / missed past day
         if (otherEntry && otherEntry.defeated) {
           return { status: "winner", winnerUid: soloUid, reason: "Won by opponent's defeat!" };
         }
@@ -1870,7 +2081,6 @@
         return { status: "waiting" };
       }
 
-      // 2 valid photos (both on-time, 1 on-time + 1 accepted late, or both accepted late)
       const [uidA, uidB] = validUids;
       const a = dayEntries[uidA];
       const b = dayEntries[uidB];
@@ -1878,7 +2088,6 @@
       const aOnTime = isOnTimePhoto(a);
       const bOnTime = isOnTimePhoto(b);
 
-      // Late entries never win speed; on-time automatically beats late on speed
       const speedWinA = aOnTime && (!bOnTime || a.elapsedSeconds < b.elapsedSeconds);
       const speedWinB = bOnTime && (!aOnTime || b.elapsedSeconds < a.elapsedSeconds);
 
@@ -1935,6 +2144,7 @@
       renderLeaderboard();
       renderHistoricMaps();
       renderDoubloonDisplays();
+      renderPromptTracker();
       const modal = document.getElementById("historicModal");
       if (activeHistoricDateKey && modal && !modal.classList.contains("hidden") && !isLateFormOpen) {
         openHistoricModal(activeHistoricDateKey);
@@ -1972,7 +2182,6 @@
       const myGivenRating = (entry.ratings && currentUser && entry.ratings[currentUser.uid]) || 0;
       const avgStars = getAverageStars(entry.ratings);
 
-      // 1. Admitted Defeat Card
       if (entry.defeated) {
         return `
           <div class="${cardClass} rounded-2xl p-3 flex flex-col items-center justify-between text-center shadow-xl space-y-2">
@@ -1989,7 +2198,6 @@
         `;
       }
 
-      // 2. Late Entry — Pending Judgement
       if (isPendingLate(entry)) {
         return `
           <div class="${cardClass} rounded-2xl p-2.5 flex flex-col justify-between text-center shadow-xl space-y-2">
@@ -2036,7 +2244,6 @@
         `;
       }
 
-      // 3. Late Entry — Rejected (Fed to the Sharks)
       if (isRejectedLate(entry)) {
         return `
           <div class="${cardClass} rounded-2xl p-2.5 flex flex-col justify-between text-center shadow-xl space-y-2">
@@ -2065,7 +2272,6 @@
         `;
       }
 
-      // 4. Normal On-Time Photo OR Accepted Late Entry
       const starsHtml = [1, 2, 3, 4, 5].map(s => {
         const filled = isMe ? (avgStars >= s) : (myGivenRating >= s);
         return `
@@ -2343,7 +2549,6 @@
         const res = determineWinner(entries, isPastDay);
         const hasPendingPlea = uids.some(uid => isPendingLate(entries[uid]));
 
-        // Compute Star Winner (on-time + accepted late), Speed Winner (on-time ONLY) & Total Comments
         let starSummary = "—";
         let speedSummary = "—";
         let totalComments = 0;
@@ -2398,7 +2603,6 @@
           }
         }
 
-        // Overall Badge
         let overallLabel = "⏳ In Progress";
         let badgeStyle = "text-amber-200 bg-amber-950/80 border-amber-600/50";
         if (hasPendingPlea) {
@@ -2418,7 +2622,6 @@
           badgeStyle = "text-rose-200 bg-rose-950/80 border-rose-500/50";
         }
 
-        // Clean Mini Photo Previews
         const miniPreviewsHtml = uids.length > 0 ? `
           <div class="grid grid-cols-2 gap-2 pt-0.5">
             ${uids.slice(0, 2).map(uid => {
@@ -2460,7 +2663,6 @@
           </div>
         ` : "";
 
-        // Summary pills
         const hasValidPhoto = uids.some(uid => isValidPhotoForScoring(entries[uid]));
         const summaryPillsHtml = (hasValidPhoto || totalComments > 0) ? `
           <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
@@ -2480,7 +2682,6 @@
           </div>
         ` : "";
 
-        // Bottom status text
         let footerStatusText = `${uids.length} Hunter${uids.length === 1 ? "" : "s"} logged`;
         if (hasPendingPlea) {
           footerStatusText = "🪙 Late entry plea awaiting judgement";
@@ -2524,7 +2725,6 @@
     function renderLateEntrySection(dateKey, dayEntries) {
       if (!currentUser || dateKey >= todayKey) return "";
       const myEntry = dayEntries[currentUser.uid];
-      // Allowed if user didn't submit OR previously admitted defeat (not if they already submitted a photo or late entry)
       const canSubmitLate = !myEntry || (myEntry.defeated && !myEntry.isLate);
       if (!canSubmitLate) return "";
 
@@ -2645,6 +2845,7 @@
     }
 
     window.onload = function() {
+      captureInitialDeepLink();
       initPWA();
       if (window.lucide) lucide.createIcons();
     };
